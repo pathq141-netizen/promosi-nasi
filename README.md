@@ -51,3 +51,14 @@ No environment variables are required. `.env.example` is included as a placehold
 
 ## Notes
 The first source photo is a real tabletop image; the other two have opaque backgrounds/checkerboard pixels embedded in the image. They are preserved as supplied. Replace them with cleaned transparent exports for the cleanest cutout presentation.
+
+
+## Fitur pemesanan WhatsApp
+
+- Pengunjung dapat memilih salah satu menu dari kartu produk.
+- Pilihan menu, level pedas, topping, dan catatan tambahan otomatis disusun menjadi pesan WhatsApp.
+- Tombol **Pesan Sekarang** membuka WhatsApp ke nomor `0895321551449` (format internasional `62895321551449`).
+- Efek suara UI menggunakan Web Audio API; tombol suara di navbar dapat digunakan untuk mematikan atau mengaktifkannya.
+- Slider level pedas memainkan efek geser bernada tinggi yang singkat.
+
+Nomor WhatsApp dapat diubah di `src/App.tsx`, pada konstanta `whatsappUrl`.
