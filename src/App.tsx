@@ -13,28 +13,83 @@ const products:Product[]=[
 ]
 const toppings=[{name:'Telur',price:5000,emoji:'🍳'},{name:'Sosis',price:6000,emoji:'🌭'},{name:'Ayam',price:9000,emoji:'🍗'},{name:'Kerupuk',price:3000,emoji:'🍘'},{name:'Cabai',price:2000,emoji:'🌶️'}]
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID')
-function useBell(muted:boolean){
+function useSounds(muted:boolean){
  const ctx=useRef<AudioContext|null>(null)
- return ()=>{if(muted)return; try{const Ctx=window.AudioContext||(window as any).webkitAudioContext; if(!Ctx)return;ctx.current??=new Ctx();const c=ctx.current;c.resume();[0,1].forEach((i)=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=i?1760:1320;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.12,c.currentTime+.008);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.42);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.035);o.stop(c.currentTime+.45)})}catch{}}
+ const lastSlide=useRef(0)
+ const getContext=()=>{
+  const Ctx=window.AudioContext||(window as any).webkitAudioContext
+  if(!Ctx)return null
+  ctx.current??=new Ctx()
+  if(ctx.current.state==='suspended')void ctx.current.resume()
+  return ctx.current
+ }
+ const play=()=>{
+  if(muted)return
+  try{
+   const c=getContext();if(!c)return
+   ;[0,1].forEach(i=>{
+    const o=c.createOscillator(),g=c.createGain()
+    o.type='sine';o.frequency.value=i?1760:1320
+    g.gain.setValueAtTime(.0001,c.currentTime)
+    g.gain.exponentialRampToValueAtTime(.075,c.currentTime+.008)
+    g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.22)
+    o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.025);o.stop(c.currentTime+.24)
+   })
+  }catch{}
+ }
+ const playSlide=()=>{
+  if(muted)return
+  const now=Date.now()
+  if(now-lastSlide.current<48)return
+  lastSlide.current=now
+  try{
+   const c=getContext();if(!c)return
+   const duration=.13
+   const length=Math.max(1,Math.floor(c.sampleRate*duration))
+   const buffer=c.createBuffer(1,length,c.sampleRate)
+   const data=buffer.getChannelData(0)
+   for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*(1-i/length)
+   const source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain()
+   source.buffer=buffer;filter.type='bandpass';filter.Q.value=.7
+   filter.frequency.setValueAtTime(2600,c.currentTime)
+   filter.frequency.exponentialRampToValueAtTime(7200,c.currentTime+duration)
+   gain.gain.setValueAtTime(.0001,c.currentTime)
+   gain.gain.linearRampToValueAtTime(.045,c.currentTime+.018)
+   gain.gain.exponentialRampToValueAtTime(.0001,c.currentTime+duration)
+   source.connect(filter);filter.connect(gain);gain.connect(c.destination)
+   source.start();source.stop(c.currentTime+duration)
+  }catch{}
+ }
+ return {play,playSlide}
 }
-function ProductCard({p,onAdd,play}:{p:Product;onAdd:()=>void;play:()=>void}){
+function ProductCard({p,onAdd,onSelect,play,active}:{p:Product;onAdd:()=>void;onSelect:()=>void;play:()=>void;active:boolean}){
  const [tilt,setTilt]=useState({x:0,y:0})
- return <article className="product-card" onMouseMove={e=>{const r=e.currentTarget.getBoundingClientRect();setTilt({x:((e.clientY-r.top)/r.height-.5)*-12,y:((e.clientX-r.left)/r.width-.5)*14})}} onMouseLeave={()=>setTilt({x:0,y:0})}>
+ return <article className={active?'product-card product-card-active':'product-card'} onClick={()=>{play();onSelect()}} onMouseMove={e=>{const r=e.currentTarget.getBoundingClientRect();setTilt({x:((e.clientY-r.top)/r.height-.5)*-12,y:((e.clientX-r.left)/r.width-.5)*14})}} onMouseLeave={()=>setTilt({x:0,y:0})}>
   <div className="product-image-wrap" style={{transform:`perspective(900px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`}}>
-   <span className="product-tag">{p.tag}</span><img src={p.img} alt={p.name} loading="lazy"/>
+   <span className="product-tag">{active?'DIPILIH':p.tag}</span><img src={p.img} alt={p.name} loading="lazy"/>
    <span className="image-glow"/>
   </div>
   <div className="product-info"><div><h3>{p.name}</h3><p>{p.desc}</p></div><strong>{money(p.price)}</strong></div>
-  <button className="add-button" onClick={()=>{play();onAdd()}}><Plus size={17}/> Tambah ke keranjang</button>
+  <button className="add-button" onClick={e=>{e.stopPropagation();play();onSelect();onAdd()}}><Plus size={17}/> Pilih menu ini</button>
  </article>
 }
 export default function App(){
- const [muted,setMuted]=useState(false),[cart,setCart]=useState(0),[spice,setSpice]=useState(3),[selected,setSelected]=useState<string[]>(['Telur']),[mobileNav,setMobileNav]=useState(false),[toast,setToast]=useState('')
- const play=useBell(muted)
+ const [muted,setMuted]=useState(false),[cart,setCart]=useState(0),[spice,setSpice]=useState(3),[selected,setSelected]=useState<string[]>(['Telur']),[selectedProduct,setSelectedProduct]=useState<Product>(products[0]),[notes,setNotes]=useState(''),[mobileNav,setMobileNav]=useState(false),[toast,setToast]=useState('')
+ const {play,playSlide}=useSounds(muted)
  const toppingTotal=useMemo(()=>toppings.filter(t=>selected.includes(t.name)).reduce((s,t)=>s+t.price,0),[selected])
  const showToast=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2200)}
  const add=()=>{setCart(v=>v+1);showToast('Masuk keranjang — siap bikin lapar!')}
  const toggle=(n:string)=>setSelected(v=>v.includes(n)?v.filter(x=>x!==n):[...v,n])
+ const spiceNames=['Kalem','Hangat','Nendang','Membara','Naga mode']
+ const whatsappMessage=[
+  'Hallo kak, saya mau pesan nasi gorengnya',
+  '',
+  `Menu/Nama nasgor: ${selectedProduct.name}`,
+  `Racikan: ${spiceNames[spice-1]}`,
+  `Toping: ${selected.length?selected.join(', '):'Tanpa topping'}`,
+  `Pesan lainnya: ${notes.trim()||'-'}`
+ ].join('\n')
+ const whatsappUrl=`https://wa.me/62895321551449?text=${encodeURIComponent(whatsappMessage)}`
  useEffect(()=>{const els=document.querySelectorAll('.reveal');const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12});els.forEach(e=>io.observe(e));return()=>io.disconnect()},[])
  return <main>
   <Scene/>
@@ -63,15 +118,18 @@ export default function App(){
   <div className="marquee"><div className="marquee-track">{Array.from({length:4},(_,i)=><span key={i}>PEDAS <b>✳</b> GURIH <b>✳</b> PREMIUM <b>✳</b> WOK HEI <b>✳</b>&nbsp;</span>)}</div></div>
   <section className="menu-section section-pad" id="menu">
    <div className="section-heading reveal"><div><div className="eyebrow">THE SIGNATURE LINEUP</div><h2>Temukan <em>favoritmu.</em></h2></div><p>Setiap piring punya cerita. Pilih racikan yang paling cocok dengan mood-mu hari ini.</p></div>
-   <div className="product-grid">{products.map((p,i)=><ProductCard key={p.name} p={p} play={play} onAdd={add}/>)}</div>
+   <div className="product-grid">{products.map((p)=><ProductCard key={p.name} p={p} play={play} active={selectedProduct.name===p.name} onSelect={()=>{setSelectedProduct(p);showToast(`${p.name} dipilih`)}} onAdd={add}/>)}</div>
   </section>
   <section className="custom-section section-pad" id="custom">
    <div className="custom-copy reveal"><div className="eyebrow">MAKE IT YOURS</div><h2>Racik sesuai<br/><em>seleramu.</em></h2><p>Tambah elemen favoritmu. Dari gurih yang comforting sampai pedas yang menantang.</p>
-    <div className="spice-control"><div className="spice-label"><span>LEVEL PEDAS</span><strong>{['Kalem','Hangat','Nendang','Membara','Naga mode'][spice-1]}</strong></div><input aria-label="Level pedas" type="range" min="1" max="5" value={spice} onChange={e=>setSpice(Number(e.target.value))} style={{'--range':`${(spice-1)*25}%`} as any}/><div className="range-labels"><span>🌶️ Santai</span><span>🔥 Ekstrem</span></div><div className="flame-row">{Array.from({length:5},(_,i)=><Flame key={i} size={20} className={i<spice?'lit':''}/>)}</div></div>
+    <div className="spice-control"><div className="spice-label"><span>LEVEL PEDAS</span><strong>{['Kalem','Hangat','Nendang','Membara','Naga mode'][spice-1]}</strong></div><input aria-label="Level pedas" type="range" min="1" max="5" value={spice} onChange={e=>{setSpice(Number(e.target.value));playSlide()}} style={{'--range':`${(spice-1)*25}%`} as any}/><div className="range-labels"><span>🌶️ Santai</span><span>🔥 Ekstrem</span></div><div className="flame-row">{Array.from({length:5},(_,i)=><Flame key={i} size={20} className={i<spice?'lit':''}/>)}</div></div>
    </div>
    <div className="custom-builder reveal"><div className="builder-top"><span>TOPPING STATION</span><span className="live-dot">● LIVE CUSTOMIZER</span></div><div className="builder-plate"><div className="plate-ring"/><img src="/assets/nasgor-telur-original.png" alt="Preview nasi goreng" /><div className="ingredient-float">✦</div></div>
+    <div className="selected-menu"><span>MENU DIPILIH</span><strong>{selectedProduct.name}</strong><small>{money(selectedProduct.price)}</small></div>
     <div className="topping-list">{toppings.map(t=><button key={t.name} className={selected.includes(t.name)?'topping selected':'topping'} onClick={()=>{play();toggle(t.name)}}><span className="topping-emoji">{t.emoji}</span><span>{t.name}<small>+{money(t.price)}</small></span><i>{selected.includes(t.name)?<Check size={15}/>:<Plus size={15}/>}</i></button>)}</div>
-    <div className="builder-total"><div><small>ESTIMASI ADD-ON</small><strong>{money(toppingTotal)}</strong></div><button className="primary-btn" onClick={()=>{play();add()}}>PESAN RACIKANKU <ArrowRight size={16}/></button></div>
+    <label className="order-notes-label" htmlFor="order-notes">PESAN LAINNYA <span>(OPSIONAL)</span></label>
+    <textarea id="order-notes" className="order-notes" rows={2} placeholder="Contoh: tidak terlalu pedas, nasi jangan terlalu lembek..." value={notes} onChange={e=>setNotes(e.target.value)} onClick={play}/>
+    <div className="builder-total"><div><small>ESTIMASI ADD-ON</small><strong>{money(toppingTotal)}</strong></div><a className="primary-btn whatsapp-order" href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={play}>PESAN SEKARANG <ArrowRight size={16}/></a></div>
    </div>
   </section>
   <section className="story-section section-pad" id="story">
